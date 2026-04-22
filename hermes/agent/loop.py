@@ -4,12 +4,16 @@ from __future__ import annotations
 import json
 from collections.abc import AsyncIterator
 from dataclasses import dataclass, field
+from typing import TYPE_CHECKING
 
 from hermes.agent.approval import ApprovalQueue, approve
 from hermes.agent.messages import Message, Role, ToolResult
-from hermes.agent.provider import Provider, load_provider
+from hermes.agent.provider import load_provider
 from hermes.config import get_settings
 from hermes.tools import registry as tool_registry
+
+if TYPE_CHECKING:  # pragma: no cover
+    from hermes.providers.base import Provider
 
 
 @dataclass

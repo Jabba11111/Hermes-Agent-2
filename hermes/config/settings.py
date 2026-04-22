@@ -29,11 +29,28 @@ class Settings(BaseSettings):
         extra="ignore",
     )
 
-    model_provider: Literal["anthropic", "openai", "openrouter", "fake"] = "fake"
+    # NOTE: this literal must stay in sync with hermes/providers/__init__.py::_BUILTIN.
+    # The tests/test_settings.py suite enforces the invariant.
+    model_provider: Literal[
+        "anthropic",
+        "openai",
+        "openrouter",
+        "gemini",
+        "nvidia_nim",
+        "huggingface",
+        "custom",
+        "fake",
+    ] = "fake"
     model_name: str = "claude-opus-4-7"
     anthropic_api_key: str | None = None
     openai_api_key: str | None = None
     openrouter_api_key: str | None = None
+    gemini_api_key: str | None = None
+    nvidia_api_key: str | None = None
+    huggingface_api_key: str | None = None
+    custom_api_key: str | None = None
+    custom_base_url: str | None = None
+    custom_model: str | None = None
 
     shell: Literal["pwsh", "powershell", "cmd"] = Field(
         default="pwsh",
