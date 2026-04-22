@@ -73,7 +73,7 @@ class OpenAICompatible:
                 json=self._payload(messages, tools, stream=False),
                 headers=self._headers(),
             )
-            raise_api_error(r, self.provider_name)
+            await raise_api_error(r, self.provider_name)
             data = r.json()
         choices = data.get("choices") or []
         if not choices:
@@ -89,7 +89,7 @@ class OpenAICompatible:
             json=self._payload(messages, tools, stream=True),
             headers=self._headers(),
         ) as r:
-            raise_api_error(r, self.provider_name)
+            await raise_api_error(r, self.provider_name)
             async for line in r.aiter_lines():
                 if not line or not line.startswith("data:"):
                     continue
@@ -123,7 +123,7 @@ class OpenAICompatible:
             json=self._payload(messages, tools, stream=True),
             headers=self._headers(),
         ) as r:
-            raise_api_error(r, self.provider_name)
+            await raise_api_error(r, self.provider_name)
             async for line in r.aiter_lines():
                 if not line or not line.startswith("data:"):
                     continue

@@ -36,19 +36,31 @@ class GeminiProvider:
     def _contents(self, messages: list[Message]) -> tuple[str | None, list[dict]]:
         system_texts = [m.content for m in messages if m.role == Role.system and m.content]
         sys_instruction = "\n\n".join(system_texts) or None
+
+        # Build a call_id → tool_name map from earlier assistant messages so we can
+        # fill functionResponse.name correctly. Gemini rejects the turn otherwise —
+        # it demands the tool name there, not our internal call identifier.
+        call_id_to_name: dict[str, str] = {}
+        for m in messages:
+            if m.role == Role.assistant:
+                for tc in m.tool_calls:
+                    if tc.id and tc.name:
+                        call_id_to_name[tc.id] = tc.name
+
         contents: list[dict] = []
         for m in messages:
             if m.role == Role.system:
                 continue
             if m.role == Role.tool:
                 for tr in m.tool_results:
+                    tool_name = call_id_to_name.get(tr.call_id, tr.call_id)
                     contents.append(
                         {
                             "role": "user",
                             "parts": [
                                 {
                                     "functionResponse": {
-                                        "name": tr.call_id,
+                                        "name": tool_name,
                                         "response": {"content": tr.content},
                                     }
                                 }
@@ -92,7 +104,7 @@ class GeminiProvider:
     ) -> Message:
         async with httpx.AsyncClient(timeout=120.0) as client:
             r = await client.post(self._url("generateContent"), json=self._payload(messages, tools))
-            raise_api_error(r, "gemini")
+            await raise_api_error(r, "gemini")
             data = r.json()
         return _parse_gemini(data)
 
@@ -104,7 +116,7 @@ class GeminiProvider:
             self._url("streamGenerateContent") + "&alt=sse",
             json=self._payload(messages, tools),
         ) as r:
-            raise_api_error(r, "gemini")
+            await raise_api_error(r, "gemini")
             async for line in r.aiter_lines():
                 if not line or not line.startswith("data:"):
                     continue
@@ -134,7 +146,7 @@ class GeminiProvider:
             self._url("streamGenerateContent") + "&alt=sse",
             json=self._payload(messages, tools),
         ) as r:
-            raise_api_error(r, "gemini")
+            await raise_api_error(r, "gemini")
             async for line in r.aiter_lines():
                 if not line or not line.startswith("data:"):
                     continue

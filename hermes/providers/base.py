@@ -12,10 +12,15 @@ class ProviderError(RuntimeError):
     pass
 
 
-def raise_api_error(response, provider: str) -> None:
+async def raise_api_error(response, provider: str) -> None:
     """Turn an httpx Response into an informative ProviderError.
 
-    Stock `response.raise_for_status()` only gives ``'400 bad request' for url 'X'``;
+    Async so this helper also works inside ``client.stream(...)`` blocks, where
+    the response body hasn't been buffered yet and plain ``.text`` access raises
+    httpx.ResponseNotRead. We ``await response.aread()`` first; for already-read
+    responses (the non-streaming ``complete()`` path) that's a no-op.
+
+    Stock ``response.raise_for_status()`` only gives ``'400 bad request' for url 'X'``;
     the user never sees what the upstream API actually said. This helper captures
     the response body (JSON error struct or plain text), strips it to <800 chars,
     and raises a single readable ProviderError — including the provider name and
@@ -23,6 +28,10 @@ def raise_api_error(response, provider: str) -> None:
     """
     if response.is_success:
         return
+    # Make .text / .json() safe regardless of streaming state.
+    import contextlib
+    with contextlib.suppress(Exception):  # pragma: no cover - already read / closed
+        await response.aread()
     body = response.text or ""
     snippet = body.strip()
     try:
