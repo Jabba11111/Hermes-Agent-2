@@ -73,7 +73,16 @@ class GeminiProvider:
             if m.content:
                 parts.append({"text": m.content})
             for tc in m.tool_calls:
-                parts.append({"functionCall": {"name": tc.name, "args": tc.arguments}})
+                part: dict[str, Any] = {
+                    "functionCall": {"name": tc.name, "args": tc.arguments}
+                }
+                # Gemini reasoning models require the thoughtSignature from the
+                # original response to be echoed back, otherwise the next turn
+                # rejects with "Function call is missing a thought_signature".
+                sig = tc.metadata.get("thought_signature") if tc.metadata else None
+                if sig:
+                    part["thoughtSignature"] = sig
+                parts.append(part)
             contents.append({"role": role, "parts": parts or [{"text": ""}]})
         return sys_instruction, contents
 
@@ -164,11 +173,15 @@ class GeminiProvider:
                             yield {"kind": "delta", "text": part["text"]}
                         elif "functionCall" in part:
                             fc = part["functionCall"]
+                            meta: dict[str, Any] = {}
+                            if part.get("thoughtSignature"):
+                                meta["thought_signature"] = part["thoughtSignature"]
                             calls.append(
                                 ToolCall(
                                     id=f"gem-{len(calls)}",
                                     name=fc.get("name", ""),
                                     arguments=fc.get("args", {}),
+                                    metadata=meta,
                                 )
                             )
 
@@ -190,11 +203,16 @@ def _parse_gemini(data: dict) -> Message:
             text += p["text"]
         elif "functionCall" in p:
             fc = p["functionCall"]
+            meta: dict[str, Any] = {}
+            # thoughtSignature lives on the Part (sibling of functionCall), not inside it
+            if p.get("thoughtSignature"):
+                meta["thought_signature"] = p["thoughtSignature"]
             calls.append(
                 ToolCall(
                     id=f"gem-{len(calls)}",
                     name=fc.get("name", ""),
                     arguments=fc.get("args", {}),
+                    metadata=meta,
                 )
             )
     return Message(role=Role.assistant, content=text, tool_calls=calls)

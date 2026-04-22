@@ -184,3 +184,78 @@ def test_gemini_tool_result_uses_tool_name_not_call_id(monkeypatch):
     # And the earlier functionCall still uses the tool name
     fc_names = [part["functionCall"]["name"] for c in contents for part in c["parts"] if "functionCall" in part]
     assert fc_names == ["web_search"]
+
+
+def test_gemini_captures_thought_signature_on_parse():
+    """Parser must capture thoughtSignature so we can echo it back next turn."""
+    from hermes.providers.gemini import _parse_gemini
+    data = {
+        "candidates": [
+            {
+                "content": {
+                    "parts": [
+                        {
+                            "thoughtSignature": "abc123signature",
+                            "functionCall": {"name": "web_search", "args": {"q": "paris"}},
+                        }
+                    ]
+                }
+            }
+        ]
+    }
+    msg = _parse_gemini(data)
+    assert msg.tool_calls[0].metadata["thought_signature"] == "abc123signature"
+
+
+def test_gemini_echoes_thought_signature_on_serialise(monkeypatch):
+    """Serialiser must include thoughtSignature on functionCall parts so the
+    model's next turn doesn't 400 with 'missing thought_signature'.
+    """
+    monkeypatch.setenv("HERMES_GEMINI_API_KEY", "x")
+    from hermes.providers.gemini import GeminiProvider
+    p = GeminiProvider(model="gemini-3.1-flash-lite-preview")
+    history = [
+        Message(role=Role.user, content="search it"),
+        Message(
+            role=Role.assistant,
+            content="",
+            tool_calls=[
+                ToolCall(
+                    id="gem-0",
+                    name="web_search",
+                    arguments={"q": "paris"},
+                    metadata={"thought_signature": "abc123signature"},
+                )
+            ],
+        ),
+    ]
+    _, contents = p._contents(history)
+    # Find the part with the functionCall
+    fc_part = None
+    for c in contents:
+        for part in c["parts"]:
+            if "functionCall" in part:
+                fc_part = part
+                break
+    assert fc_part is not None
+    assert fc_part["thoughtSignature"] == "abc123signature"
+    assert fc_part["functionCall"]["name"] == "web_search"
+
+
+def test_gemini_omits_signature_when_absent(monkeypatch):
+    """When there's no signature (e.g. non-thinking model) don't emit a null one."""
+    monkeypatch.setenv("HERMES_GEMINI_API_KEY", "x")
+    from hermes.providers.gemini import GeminiProvider
+    p = GeminiProvider(model="gemini-2.0-flash")
+    history = [
+        Message(
+            role=Role.assistant,
+            content="",
+            tool_calls=[ToolCall(id="gem-0", name="web_search", arguments={})],
+        )
+    ]
+    _, contents = p._contents(history)
+    for c in contents:
+        for part in c["parts"]:
+            if "functionCall" in part:
+                assert "thoughtSignature" not in part

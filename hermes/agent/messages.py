@@ -18,6 +18,11 @@ class ToolCall(BaseModel):
     id: str
     name: str
     arguments: dict[str, Any] = Field(default_factory=dict)
+    # Free-form provider-specific payload that must round-trip verbatim — e.g.
+    # Gemini's `thoughtSignature` for reasoning models, which the API rejects
+    # the next turn if missing. Adapters populate this on parse and read it
+    # back on serialise. Nothing in the core loop inspects the contents.
+    metadata: dict[str, Any] = Field(default_factory=dict)
 
 
 class ToolResult(BaseModel):
