@@ -370,19 +370,19 @@ def create_app() -> FastAPI:
             return {"status": "already running"}
         try:
             from hermes.gateway import get as get_gw
+            from hermes.gateway.handler import make_handler
             gw = get_gw(name)
         except Exception as e:
             raise HTTPException(400, str(e)) from e
 
-        async def _noop_handler(_msg):
-            return None
-
+        handler = make_handler()
         try:
-            await gw.start(_noop_handler)
+            await gw.start(handler)
         except TypeError:
             # legacy stub gateways take no handler arg
             await gw.start()
         _state["gateways"][name] = gw
+        _push_cli(f"gateway start {name}", prompt=True)
         return {"status": "running", "name": name}
 
     @app.post("/api/gateways/{name}/stop")
