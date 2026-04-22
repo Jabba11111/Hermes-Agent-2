@@ -48,13 +48,13 @@ class _PendingApproval:
 class ApprovalQueue:
     """Process-wide queue, async-friendly. Singleton via ``ApprovalQueue.get()``."""
 
-    _instance: "ApprovalQueue | None" = None
+    _instance: ApprovalQueue | None = None
 
     def __init__(self) -> None:
         self._pending: dict[str, _PendingApproval] = {}
 
     @classmethod
-    def get(cls) -> "ApprovalQueue":
+    def get(cls) -> ApprovalQueue:
         if cls._instance is None:
             cls._instance = cls()
         return cls._instance

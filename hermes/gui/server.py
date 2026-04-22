@@ -291,16 +291,20 @@ def create_app() -> FastAPI:
         return {"name": name, "on": _state["skill_state"][name]}
 
     # ---- chat (legacy one-shot + token stream) ----
+    def _resolve_provider(body: ChatIn):
+        name = body.provider or get_settings().model_provider
+        return load_provider(name, **_provider_kwargs(body.provider, body.model))
+
     @app.post("/api/chat")
     async def chat(body: ChatIn) -> dict[str, str]:
-        provider = load_provider(body.provider or get_settings().model_provider, **_provider_kwargs(body.provider, body.model))
+        provider = _resolve_provider(body)
         agent = Agent(provider=provider)
         result = await agent.run(body.prompt, system=body.system)
         return {"reply": result.final.content}
 
     @app.post("/api/chat/stream")
     async def chat_stream(body: ChatIn) -> StreamingResponse:
-        provider = load_provider(body.provider or get_settings().model_provider, **_provider_kwargs(body.provider, body.model))
+        provider = _resolve_provider(body)
 
         async def gen():
             msgs: list[Message] = []
@@ -316,7 +320,7 @@ def create_app() -> FastAPI:
     # ---- agent event stream (powers the ReAct trace UI) ----
     @app.post("/api/agent/run")
     async def agent_run(body: ChatIn) -> StreamingResponse:
-        provider = load_provider(body.provider or get_settings().model_provider, **_provider_kwargs(body.provider, body.model))
+        provider = _resolve_provider(body)
         agent = Agent(provider=provider, gui_mode=True)
         _push_cli(f"agent run --provider {provider.info.name} --model {provider.info.model}", prompt=True)
 
@@ -387,10 +391,10 @@ def create_app() -> FastAPI:
         gw = _state["gateways"].pop(name, None)
         if gw is None:
             raise HTTPException(404, "gateway not running")
-        try:
+        import contextlib
+
+        with contextlib.suppress(Exception):
             await gw.stop()
-        except Exception:
-            pass
         return {"status": "stopped"}
 
     # ---- Subagents ----
@@ -448,8 +452,10 @@ def create_app() -> FastAPI:
     async def sandbox_stop() -> dict[str, Any]:
         be = _state.get("active_backend")
         if be is not None:
-            try: await be.stop()
-            except Exception: pass
+            import contextlib
+
+            with contextlib.suppress(Exception):
+                await be.stop()
         _state["active_backend"] = None
         _state["active_backend_name"] = None
         _push_cli("sandbox stop", prompt=True)
@@ -524,10 +530,7 @@ def create_app() -> FastAPI:
             raise HTTPException(400, "empty command")
         _push_cli(cmd, prompt=True)
         # Only allow `hermes …` invocations to keep things bounded.
-        if cmd.startswith("hermes "):
-            argv_str = cmd[len("hermes "):]
-        else:
-            argv_str = cmd
+        argv_str = cmd[len("hermes "):] if cmd.startswith("hermes ") else cmd
         exe = shutil.which("hermes") or shutil.which("hermes.exe")
         if exe is None:
             _push_cli("error: hermes not on PATH", dim=True)
