@@ -164,18 +164,31 @@ const SubagentsPanel = ({ agents, onSpawn, onSpawnChild, onClear }) => (
 );
 
 // -------- Skills --------
-const SkillsPanel = ({ skills, onToggle, onReload }) => (
+const SkillsPanel = ({ skills, onToggle, onReload, onNew, onEdit, onDelete }) => (
   <Card title="Skills" tag="MARKDOWN"
-    actions={<button className="btn btn-sm" onClick={onReload}><Icon name="plus" size={12} />Reload</button>}>
+    actions={<>
+      <button className="btn btn-sm ghost" onClick={onReload} title="Reload from disk"><Icon name="arrow" size={12} />Reload</button>
+      <button className="btn btn-sm" onClick={onNew}><Icon name="plus" size={12} />New skill</button>
+    </>}>
     <div className="skills">
-      {skills.length === 0 && <div className="mini mono" style={{ padding: 12, gridColumn: '1 / -1' }}>No skills yet. Drop .md files in %LOCALAPPDATA%\Hermes\skills.</div>}
+      {skills.length === 0 && <div className="mini mono" style={{ padding: 12, gridColumn: '1 / -1' }}>No skills yet. Click "New skill" to paste one, or drop .md files in %LOCALAPPDATA%\Hermes\skills.</div>}
       {skills.map(s => (
-        <div className={`skill ${s.on ? 'on' : ''}`} key={s.name} onClick={() => onToggle(s.name)}>
-          <div>
+        <div className={`skill ${s.on ? 'on' : ''}`} key={s.name}>
+          <div style={{ cursor: 'pointer' }} onClick={() => onEdit(s.name)}>
             <div className="name">{s.name}</div>
             <div className="desc">{s.desc}</div>
           </div>
-          <div className={`toggle ${s.on ? 'on' : ''}`}></div>
+          <div className="hstack" style={{ gap: 6 }}>
+            <button className="ibtn" title="Edit" onClick={(e) => { e.stopPropagation(); onEdit(s.name); }}>
+              <Icon name="settings" size={12} />
+            </button>
+            <button className="ibtn" title="Delete" onClick={(e) => { e.stopPropagation();
+              if (confirm(`Delete skill "${s.name}"?`)) onDelete(s.name);
+            }}>
+              <Icon name="x" size={12} />
+            </button>
+            <div className={`toggle ${s.on ? 'on' : ''}`} onClick={(e) => { e.stopPropagation(); onToggle(s.name); }}></div>
+          </div>
         </div>
       ))}
     </div>

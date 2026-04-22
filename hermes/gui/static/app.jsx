@@ -308,6 +308,26 @@ function App() {
   useEffect(() => { refreshSkills().catch(() => {}); }, []);
   const toggleSkill = async (name) => { await API.toggleSkill(name); await refreshSkills(); };
 
+  // ---------------- skill editor ----------------
+  const [skillEditor, setSkillEditor] = useState({ open: false, name: null, body: "" });
+  const openNewSkill = () => setSkillEditor({ open: true, name: null, body: "" });
+  const openEditSkill = async (name) => {
+    try {
+      const s = await API.readSkill(name);
+      setSkillEditor({ open: true, name: s.name, body: s.body });
+    } catch (e) { alert(e.message); }
+  };
+  const closeSkillEditor = () => setSkillEditor({ open: false, name: null, body: "" });
+  const saveSkill = async (name, body) => {
+    await API.saveSkill(name, body);
+    await refreshSkills();
+    closeSkillEditor();
+  };
+  const deleteSkill = async (name) => {
+    try { await API.deleteSkill(name); } catch (e) { alert(e.message); return; }
+    await refreshSkills();
+  };
+
   // ---------------- CLI mirror ----------------
   const [cliLines, setCliLines] = useState([]);
   const refreshCli = async () => setCliLines((await API.cliLines()).lines);
@@ -412,7 +432,13 @@ function App() {
             </>
           )}
 
-          {view === 'skills' && <SkillsPanel skills={skills} onToggle={toggleSkill} onReload={refreshSkills} />}
+          {view === 'skills' && <SkillsPanel
+              skills={skills}
+              onToggle={toggleSkill}
+              onReload={refreshSkills}
+              onNew={openNewSkill}
+              onEdit={openEditSkill}
+              onDelete={deleteSkill} />}
 
           {view === 'subagents' && (
             <>
@@ -454,6 +480,13 @@ function App() {
       <ApprovalModal open={approvalOpen} pending={pendingApprovals}
         onApprove={onApprove} onDeny={onDeny}
         onClose={() => setApprovalOpen(false)} />
+
+      <SkillEditorModal
+        open={skillEditor.open}
+        initialName={skillEditor.name}
+        initialBody={skillEditor.body}
+        onCancel={closeSkillEditor}
+        onSave={saveSkill} />
 
       <TweaksPanel open={tweaksOpen} setOpen={setTweaksOpen}
         hue={hue} setHue={setHue}

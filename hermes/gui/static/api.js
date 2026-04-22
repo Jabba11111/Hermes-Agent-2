@@ -28,6 +28,9 @@
     tools:         () => jsonFetch("/api/tools"),
     skills:        () => jsonFetch("/api/skills/extended"),
     toggleSkill:   (name) => jsonFetch(`/api/skills/${encodeURIComponent(name)}/toggle`, { method: "POST" }),
+    readSkill:     (name) => jsonFetch(`/api/skills/${encodeURIComponent(name)}`),
+    saveSkill:     (name, body) => jsonFetch("/api/skills", { method: "POST", body: { name, body } }),
+    deleteSkill:   (name) => jsonFetch(`/api/skills/${encodeURIComponent(name)}`, { method: "DELETE" }),
 
     // chat / agent
     chat:          (body) => jsonFetch("/api/chat", { method: "POST", body }),

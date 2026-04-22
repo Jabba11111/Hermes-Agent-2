@@ -28,7 +28,10 @@ Chat / agent:
 
 Runtime mutation:
 - `POST /api/sandbox/{start,stop}`, `GET /api/sandbox/status`.
-- `POST /api/skills/{name}/toggle` — per-session.
+- `POST /api/skills/{name}/toggle` — per-session on/off.
+- `POST /api/skills` — create/update (body: `{name, body}`; name is slugified, front-matter auto-added if absent, written to `%LOCALAPPDATA%\Hermes\skills\<slug>.md`).
+- `GET /api/skills/{name}` — read parsed body for the editor.
+- `DELETE /api/skills/{name}` — remove the file.
 - `GET/POST /api/mcp` + `POST /api/mcp/{n}/{toggle,delete}`.
 - `POST /api/gateways/{n}/{start,stop}`.
 - `GET /api/subagents` + `POST /api/subagents/spawn` (uses `hermes.subagent.spawn`).

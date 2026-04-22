@@ -130,6 +130,11 @@ class SearchIn(BaseModel):
     limit: int = 8
 
 
+class SkillSaveIn(BaseModel):
+    name: str
+    body: str = ""
+
+
 class CLIRunIn(BaseModel):
     cmd: str  # e.g. "providers", "backends", "tools" — runs `hermes <cmd>`
 
@@ -288,6 +293,45 @@ def create_app() -> FastAPI:
         cur = _state["skill_state"].get(name, True)
         _state["skill_state"][name] = not cur
         return {"name": name, "on": _state["skill_state"][name]}
+
+    @app.get("/api/skills/{name}")
+    async def get_skill(name: str) -> dict[str, Any]:
+        reg = load_skills()
+        sk = reg.get(name)
+        if sk is None:
+            raise HTTPException(404, f"unknown skill: {name}")
+        return {
+            "name": sk.name,
+            "body": sk.body,
+            "metadata": sk.metadata,
+            "path": str(sk.path),
+        }
+
+    @app.post("/api/skills")
+    async def save_skill(body: SkillSaveIn) -> dict[str, Any]:
+        import re as _re
+        slug = _re.sub(r"[^a-z0-9]+", "-", body.name.lower()).strip("-")[:64]
+        if not slug:
+            raise HTTPException(400, "skill name must contain at least one alphanumeric character")
+        path = get_settings().skills_dir() / f"{slug}.md"
+        # Preserve an existing front-matter block if the user didn't supply one,
+        # otherwise write the body verbatim so they control the YAML themselves.
+        text = body.body or ""
+        if not text.lstrip().startswith("---"):
+            text = f"---\nname: {slug}\nsource: user-saved\n---\n{text}"
+        path.write_text(text, encoding="utf-8")
+        _push_cli(f"skill save {slug}", prompt=True)
+        return {"name": slug, "path": str(path), "bytes": len(text)}
+
+    @app.delete("/api/skills/{name}")
+    async def delete_skill(name: str) -> dict[str, str]:
+        path = get_settings().skills_dir() / f"{name}.md"
+        if not path.exists():
+            raise HTTPException(404, f"skill not found: {name}")
+        path.unlink()
+        _state["skill_state"].pop(name, None)
+        _push_cli(f"skill delete {name}", prompt=True)
+        return {"status": "deleted", "name": name}
 
     # ---- chat (legacy one-shot + token stream) ----
     def _resolve_provider(body: ChatIn):

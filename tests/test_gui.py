@@ -89,3 +89,44 @@ def test_agent_run_sse_stream_yields_done():
     assert "[DONE]" in body
     # at least one event should arrive before [DONE]
     assert body.count("data:") >= 2
+
+
+def test_skill_create_read_delete_roundtrip():
+    client = TestClient(create_app())
+    # create
+    r = client.post("/api/skills", json={"name": "Windows Troubleshooter", "body": "Check event viewer first."})
+    assert r.status_code == 200, r.text
+    body = r.json()
+    assert body["name"] == "windows-troubleshooter"
+    assert body["bytes"] > 0
+
+    # read back
+    r = client.get("/api/skills/windows-troubleshooter")
+    assert r.status_code == 200
+    assert "Check event viewer" in r.json()["body"]
+
+    # list shows it
+    names = [s["name"] for s in client.get("/api/skills/extended").json()["skills"]]
+    assert "windows-troubleshooter" in names
+
+    # delete
+    r = client.delete("/api/skills/windows-troubleshooter")
+    assert r.status_code == 200
+    assert client.get("/api/skills/windows-troubleshooter").status_code == 404
+
+
+def test_skill_create_rejects_empty_name():
+    client = TestClient(create_app())
+    r = client.post("/api/skills", json={"name": "!!!", "body": "x"})
+    assert r.status_code == 400
+
+
+def test_skill_create_preserves_user_frontmatter():
+    client = TestClient(create_app())
+    supplied = "---\nname: custom\ntriggers: [a]\n---\n# body"
+    r = client.post("/api/skills", json={"name": "custom", "body": supplied})
+    assert r.status_code == 200
+    r = client.get("/api/skills/custom")
+    assert r.status_code == 200
+    # Body returned without the frontmatter section (strip_frontmatter happens in the loader)
+    assert "# body" in r.json()["body"]
