@@ -1,0 +1,143 @@
+"""Google Gemini via the v1beta `generateContent` REST endpoint.
+
+Full tool-calling support through `functionDeclarations`. Streaming uses the
+`streamGenerateContent` endpoint with SSE.
+"""
+from __future__ import annotations
+
+import json
+import os
+from collections.abc import AsyncIterator
+from typing import Any
+
+import httpx
+
+from hermes.agent.messages import Message, Role, ToolCall
+from hermes.providers.base import ProviderError, ProviderInfo
+
+
+class GeminiProvider:
+    base_url = "https://generativelanguage.googleapis.com/v1beta"
+
+    def __init__(
+        self, model: str = "gemini-2.0-flash", api_key: str | None = None
+    ) -> None:
+        self.api_key = api_key or os.environ.get("HERMES_GEMINI_API_KEY") or os.environ.get(
+            "GEMINI_API_KEY"
+        )
+        if not self.api_key:
+            raise ProviderError("missing GEMINI_API_KEY / HERMES_GEMINI_API_KEY")
+        self.model = model
+        self.info = ProviderInfo(name="gemini", model=model)
+
+    def _url(self, method: str) -> str:
+        return f"{self.base_url}/models/{self.model}:{method}?key={self.api_key}"
+
+    def _contents(self, messages: list[Message]) -> tuple[str | None, list[dict]]:
+        system_texts = [m.content for m in messages if m.role == Role.system and m.content]
+        sys_instruction = "\n\n".join(system_texts) or None
+        contents: list[dict] = []
+        for m in messages:
+            if m.role == Role.system:
+                continue
+            if m.role == Role.tool:
+                for tr in m.tool_results:
+                    contents.append(
+                        {
+                            "role": "user",
+                            "parts": [
+                                {
+                                    "functionResponse": {
+                                        "name": tr.call_id,
+                                        "response": {"content": tr.content},
+                                    }
+                                }
+                            ],
+                        }
+                    )
+                continue
+            role = "model" if m.role == Role.assistant else "user"
+            parts: list[dict] = []
+            if m.content:
+                parts.append({"text": m.content})
+            for tc in m.tool_calls:
+                parts.append({"functionCall": {"name": tc.name, "args": tc.arguments}})
+            contents.append({"role": role, "parts": parts or [{"text": ""}]})
+        return sys_instruction, contents
+
+    def _payload(self, messages: list[Message], tools: list[dict] | None) -> dict[str, Any]:
+        sys_instruction, contents = self._contents(messages)
+        payload: dict[str, Any] = {"contents": contents}
+        if sys_instruction:
+            payload["systemInstruction"] = {"parts": [{"text": sys_instruction}]}
+        if tools:
+            payload["tools"] = [
+                {
+                    "functionDeclarations": [
+                        {
+                            "name": t["name"],
+                            "description": t["description"],
+                            "parameters": t.get(
+                                "input_schema", {"type": "object", "properties": {}}
+                            ),
+                        }
+                        for t in tools
+                    ]
+                }
+            ]
+        return payload
+
+    async def complete(
+        self, messages: list[Message], tools: list[dict] | None = None
+    ) -> Message:
+        async with httpx.AsyncClient(timeout=120.0) as client:
+            r = await client.post(self._url("generateContent"), json=self._payload(messages, tools))
+            r.raise_for_status()
+            data = r.json()
+        return _parse_gemini(data)
+
+    async def stream(
+        self, messages: list[Message], tools: list[dict] | None = None
+    ) -> AsyncIterator[str]:
+        async with httpx.AsyncClient(timeout=None) as client, client.stream(
+            "POST",
+            self._url("streamGenerateContent") + "&alt=sse",
+            json=self._payload(messages, tools),
+        ) as r:
+            r.raise_for_status()
+            async for line in r.aiter_lines():
+                if not line or not line.startswith("data:"):
+                    continue
+                payload = line[5:].strip()
+                if not payload:
+                    continue
+                try:
+                    evt = json.loads(payload)
+                except json.JSONDecodeError:
+                    continue
+                for cand in evt.get("candidates", []):
+                    for part in cand.get("content", {}).get("parts", []):
+                        if "text" in part:
+                            yield part["text"]
+
+
+def _parse_gemini(data: dict) -> Message:
+    candidates = data.get("candidates", [])
+    if not candidates:
+        return Message(role=Role.assistant, content="")
+    parts = candidates[0].get("content", {}).get("parts", [])
+    text = ""
+    calls: list[ToolCall] = []
+    for p in parts:
+        if "text" in p:
+            text += p["text"]
+        elif "functionCall" in p:
+            fc = p["functionCall"]
+            calls.append(
+                ToolCall(
+                    id=f"gem-{len(calls)}",
+                    name=fc.get("name", ""),
+                    arguments=fc.get("args", {}),
+                )
+            )
+    return Message(role=Role.assistant, content=text, tool_calls=calls)

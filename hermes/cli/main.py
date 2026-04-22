@@ -112,6 +112,36 @@ def ask(
     console.print(result.final.content)
 
 
+@app.command()
+def gui(
+    host: str = typer.Option("127.0.0.1"),
+    port: int = typer.Option(8765),
+    no_webview: bool = typer.Option(False, "--no-webview", help="Open system browser instead of native window."),
+) -> None:
+    """Launch the Hermes GUI (FastAPI + PyWebView)."""
+    from hermes.gui import launch
+
+    launch(host=host, port=port, use_webview=not no_webview)
+
+
+@app.command()
+def providers() -> None:
+    """List available LLM providers."""
+    from hermes.providers import available as provs
+
+    for p in provs():
+        console.print(f"- {p}")
+
+
+@app.command()
+def backends() -> None:
+    """List available execution backends."""
+    from hermes.backends import available as backs
+
+    for b in backs():
+        console.print(f"- {b}")
+
+
 def _entry() -> None:  # pragma: no cover
     try:
         app()

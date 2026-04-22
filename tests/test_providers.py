@@ -1,0 +1,68 @@
+import asyncio
+
+import pytest
+
+from hermes.agent.messages import Message, Role, ToolCall
+from hermes.providers import available, load
+from hermes.providers.base import (
+    ProviderError,
+    messages_to_openai,
+    openai_tool_schemas,
+    parse_openai_response,
+)
+
+
+def test_registry_lists_expected():
+    names = set(available())
+    assert {"fake", "anthropic", "openai", "openrouter", "gemini", "nvidia_nim", "huggingface", "custom"} <= names
+
+
+def test_fake_provider_roundtrip():
+    p = load("fake")
+    out = asyncio.run(p.complete([Message(role=Role.user, content="hi")]))
+    assert "hi" in out.content
+
+
+def test_anthropic_requires_key(monkeypatch):
+    monkeypatch.delenv("HERMES_ANTHROPIC_API_KEY", raising=False)
+    monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
+    with pytest.raises(ProviderError):
+        load("anthropic")
+
+
+def test_custom_requires_base_url(monkeypatch):
+    monkeypatch.delenv("HERMES_CUSTOM_BASE_URL", raising=False)
+    with pytest.raises(ProviderError):
+        load("custom")
+
+
+def test_openai_message_conversion_includes_tool_calls():
+    msgs = [
+        Message(role=Role.user, content="hi"),
+        Message(
+            role=Role.assistant,
+            content="",
+            tool_calls=[ToolCall(id="c1", name="clock", arguments={})],
+        ),
+    ]
+    converted = messages_to_openai(msgs)
+    assert converted[1]["tool_calls"][0]["function"]["name"] == "clock"
+
+
+def test_openai_tool_schemas_wraps_as_function():
+    wrapped = openai_tool_schemas([{"name": "t", "description": "d", "input_schema": {}}])
+    assert wrapped[0]["type"] == "function"
+    assert wrapped[0]["function"]["name"] == "t"
+
+
+def test_openai_response_parse_populates_tool_calls():
+    choice = {
+        "message": {
+            "content": "",
+            "tool_calls": [
+                {"id": "c1", "function": {"name": "clock", "arguments": "{}"}}
+            ],
+        }
+    }
+    msg = parse_openai_response(choice)
+    assert msg.tool_calls[0].name == "clock"

@@ -1,57 +1,98 @@
 # Hermes Agent — Windows Rebuild
 
-A Windows-native rebuild of the [NousResearch Hermes Agent](https://github.com/nousresearch/hermes-agent) framework. The upstream project only ships a bash installer and targets Linux / macOS / WSL2; this rebuild runs natively on Windows 10/11 with PowerShell.
+A Windows-native rebuild of the [NousResearch Hermes Agent](https://github.com/nousresearch/hermes-agent) framework, with a native **GUI** on top (FastAPI + WebView2).
 
-> Architectural parity with upstream (agent loop, tools, skills, plugins, memory, MCP, gateways) — but every path, shell, process model, and installer is Windows-first.
+> Architectural parity with upstream (agent loop, tools, skills, plugins, memory, MCP, learning loop, gateways, RL) — but every path, shell, process model, and installer is Windows-first.
+
+## Features
+
+| Subsystem        | What ships                                                                 |
+|------------------|---------------------------------------------------------------------------|
+| **GUI**          | FastAPI backend + PyWebView native window. Chat, model picker (incl. self-hosted), tools/skills panels, sandbox controls, keys panel (Windows Credential Manager). |
+| **Providers**    | `anthropic`, `openai`, `openrouter`, **`gemini`**, `nvidia_nim`, `huggingface`, **`custom`** (bring-your-own OpenAI-compatible endpoint — Xiaomi MiMo, z.ai, Kimi, MiniMax, vLLM, Ollama, LM Studio, llama.cpp server, Nous Portal, …), `fake`. |
+| **Backends**     | `local` (PowerShell), `docker`, `ssh`, `daytona`, `modal`, `singularity` (via WSL on Windows), **`cubesandbox`** (Tencent CubeSandbox, <60 ms cold start). |
+| **Gateways**     | `telegram` (Bot API HTTP), `discord` (discord.py), `slack` (Socket Mode), `whatsapp` (Meta Cloud API webhook), `signal` (signal-cli-rest-api). |
+| **Learning loop**| Nudger, LLM summariser, auto skill creation, Honcho-style profiler.        |
+| **Scheduler**    | Asyncio cron (interval + daily).                                           |
+| **Subagents**    | `multiprocessing` spawn-context workers (Windows-safe).                    |
+| **RL**           | Trajectory batch generator, zstd/gzip compression, Atropos env shim.       |
+| **CLI**          | `hermes`, `gui`, `setup`, `model`, `tools`, `skills`, `gateway`, `ask`, `providers`, `backends`. |
 
 ## Install (Windows 10/11)
 
 ```powershell
-# From a PowerShell (admin not required) prompt:
-iwr -useb https://raw.githubusercontent.com/jabba11111/hermes-agent/claude/hermes-windows-rebuild-dnssu/scripts/install.ps1 | iex
-hermes setup
-```
-
-Or from a local clone:
-
-```powershell
 git clone https://github.com/jabba11111/hermes-agent.git
 cd hermes-agent
-./scripts/install.ps1
+./scripts/install.ps1                 # per-user venv under %LOCALAPPDATA%\Hermes
+hermes gui                            # launches GUI in a native window
 ```
 
-## Usage
-
+Extras:
 ```powershell
-hermes                 # Interactive TUI
-hermes model           # Switch LLM provider/model
-hermes tools           # List/enable tools
-hermes skills          # Manage skills
-hermes gateway         # Start messaging bridge
-hermes setup           # Configuration wizard
+pip install "hermes-agent[gui]"       # PyWebView
+pip install "hermes-agent[discord]"   # discord.py
+pip install "hermes-agent[slack]"     # slack_sdk
+pip install "hermes-agent[ssh]"       # paramiko
+pip install "hermes-agent[modal]"     # Modal
+pip install "hermes-agent[all]"       # everything optional
+```
+
+## Using the GUI
+
+`hermes gui` opens a native window (Edge WebView2, no Chromium bundle). Use `--no-webview` to fall back to the system browser.
+
+- **Chat** — streaming replies via SSE.
+- **Model** — pick provider + model. The "Custom / self-hosted" fieldset lets you point Hermes at any OpenAI-compatible endpoint you run yourself.
+- **Keys** — stored in Windows Credential Manager; the UI never returns them.
+- **Sandbox** — start/stop CubeSandbox (or any other backend) and see live status.
+- **Tools / Skills / Gateways** — browse what's wired.
+
+## CubeSandbox
+
+Sub-60 ms isolated VMs via Tencent's RustVMM/KVM sandbox. Run the daemon inside WSL2:
+```bash
+# inside WSL2 Ubuntu
+git clone https://github.com/TencentCloud/CubeSandbox.git
+cd CubeSandbox/dev-env && ./prepare_image.sh && ./run_vm.sh
+curl -sL https://github.com/TencentCloud/CubeSandbox/raw/master/deploy/one-click/online-install.sh | bash
+cubemastercli tpl create-from-image --image ccr.ccs.tencentyun.com/ags-image/sandbox-code:latest --writable-layer-size 1G
+```
+Then, from Windows:
+```powershell
+$env:HERMES_CUBE_URL = "http://127.0.0.1:3000"
+$env:HERMES_CUBE_TEMPLATE = "sandbox-code"
+hermes gui   # Sandbox panel → Start
 ```
 
 ## Layout
 
-| Path             | Purpose                                      |
-|------------------|----------------------------------------------|
-| `hermes/agent/`  | Agent loop, ReAct, subagent spawn            |
-| `hermes/tools/`  | Built-in tools (fs, powershell, http, …)     |
-| `hermes/skills/` | Markdown-based self-improving skills         |
-| `hermes/plugins/`| Entry-point plugin loader                    |
-| `hermes/memory/` | SQLite + FTS5 session & profile store        |
-| `hermes/mcp/`    | Model Context Protocol client                |
-| `hermes/gateway/`| Telegram/Discord/Slack adapters              |
-| `hermes/cli/`    | `typer` command-line interface               |
-| `hermes/tui/`    | `textual` terminal UI                        |
-| `hermes/config/` | pydantic-settings config + secrets           |
-| `scripts/`       | PowerShell installer, helpers                |
-| `tests/`         | `pytest` suite                               |
+```
+hermes/
+  agent/       loop, messages, approval, provider facade
+  providers/   real LLM adapters (anthropic, openai, gemini, custom, …)
+  tools/       registry + built-ins (fs, http, powershell, …)
+  backends/    exec envs (local, docker, ssh, daytona, modal, singularity, cubesandbox)
+  gateway/     telegram/discord/slack/whatsapp/signal
+  learning/    nudger, summarizer, skill_creator, profiler
+  scheduler/   asyncio cron
+  subagent/    spawn-context subagents
+  rl/          trajectory, compression, atropos
+  memory/      sqlite + FTS5
+  skills/      markdown skills registry
+  plugins/     entry-point plugin loader
+  mcp/         MCP stdio skeleton
+  cli/         typer CLI
+  tui/         textual TUI
+  gui/         FastAPI + static HTML/JS + pywebview
+  config/      pydantic-settings
+scripts/       install.ps1, uninstall.ps1
+tests/         pytest suite (hermetic)
+```
 
-## CLAUDE.md Hierarchy
+## CLAUDE.md hierarchy
 
-This repo is optimised for Claude Code. A root [`CLAUDE.md`](./CLAUDE.md) gives the 60-second overview; each subsystem has its own `CLAUDE.md` so Claude only needs to load the root + one submodule file to get working — keeping context windows small.
+Optimised for Claude Code: one short root `CLAUDE.md` with a decision table, plus a focused per-category `CLAUDE.md` in every subsystem. Claude loads **root + one submodule file** per task → minimal context.
 
 ## License
 
-MIT — matches upstream.
+MIT.
