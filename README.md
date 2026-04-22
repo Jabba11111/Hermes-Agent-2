@@ -20,22 +20,35 @@ A Windows-native rebuild of the [NousResearch Hermes Agent](https://github.com/n
 
 ## Install (Windows 10/11)
 
+> **Hermes is not on PyPI** (yet). Always install from a local clone — `pip install hermes-agent` will fail with "no matching distribution".
+
 ```powershell
-git clone https://github.com/jabba11111/hermes-agent.git
+git clone -b claude/hermes-windows-rebuild-dnssu https://github.com/Jabba11111/hermes-agent
 cd hermes-agent
-./scripts/install.ps1                 # per-user venv under %LOCALAPPDATA%\Hermes
+./scripts/install.ps1                 # per-user venv under %LOCALAPPDATA%\Hermes, includes [gui] extras
 hermes gui                            # launches GUI in a native window
 ```
 
-Extras:
+The installer accepts a `-Extras` switch:
+
 ```powershell
-pip install "hermes-agent[gui]"       # PyWebView
-pip install "hermes-agent[discord]"   # discord.py
-pip install "hermes-agent[slack]"     # slack_sdk
-pip install "hermes-agent[ssh]"       # paramiko
-pip install "hermes-agent[modal]"     # Modal
-pip install "hermes-agent[all]"       # everything optional
+./scripts/install.ps1                 # default → installs hermes-agent[gui]
+./scripts/install.ps1 -Extras all     # everything optional (discord, slack, ssh, modal, mcp, ...)
+./scripts/install.ps1 -Extras none    # core only, no PyWebView
+./scripts/install.ps1 -Extras "gui,discord,slack"  # custom mix
 ```
+
+Manual / dev install (skip the PowerShell wrapper):
+
+```powershell
+# from the cloned repo root
+python -m venv .venv
+.\.venv\Scripts\Activate.ps1
+pip install -e .[all]                 # editable + all extras
+hermes --version
+```
+
+Available extras: `gui` (PyWebView), `mcp`, `ssh` (paramiko), `discord` (discord.py), `slack` (slack_sdk), `modal`, `compression` (zstandard), `dev` (pytest+ruff+mypy), `all` (everything).
 
 ## Using the GUI
 

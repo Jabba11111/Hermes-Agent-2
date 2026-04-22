@@ -8,10 +8,27 @@
     - Creates a per-user venv under %LOCALAPPDATA%\Hermes\venv.
     - Installs hermes-agent from the current working copy (editable).
     - Adds %LOCALAPPDATA%\Hermes\venv\Scripts to PATH for the current user.
+
+.PARAMETER NoPath
+    Skip the user-PATH update.
+
+.PARAMETER Extras
+    Comma-separated extras to install. Default: "gui" (PyWebView). Pass "all" for
+    every optional integration (gui, ssh, discord, slack, modal, compression, mcp).
+    Pass "" or "none" to install the core only.
+
+.EXAMPLE
+    ./scripts/install.ps1
+    # Installs hermes + the GUI extras.
+
+.EXAMPLE
+    ./scripts/install.ps1 -Extras all
+    # Installs everything.
 #>
 [CmdletBinding()]
 param(
-    [switch]$NoPath
+    [switch]$NoPath,
+    [string]$Extras = "gui"
 )
 
 $ErrorActionPreference = "Stop"
@@ -56,8 +73,18 @@ $python = Join-Path $venv "Scripts\python.exe"
 
 & $python -m pip install --upgrade pip
 $repoRoot = Split-Path -Parent $PSScriptRoot
-Write-Host "Installing hermes-agent from $repoRoot"
-& $pip install -e $repoRoot
+
+# Build the editable install spec, optionally with extras.
+$normalizedExtras = ($Extras ?? "").Trim().ToLowerInvariant()
+if ($normalizedExtras -and $normalizedExtras -ne "none") {
+    $spec = "$repoRoot[$normalizedExtras]"
+    Write-Host "Installing hermes-agent[$normalizedExtras] (editable) from $repoRoot"
+} else {
+    $spec = $repoRoot
+    Write-Host "Installing hermes-agent (editable, core only) from $repoRoot"
+}
+& $pip install -e $spec
+if ($LASTEXITCODE -ne 0) { throw "pip install failed (exit $LASTEXITCODE)" }
 
 if (-not $NoPath) {
     $scripts = Join-Path $venv "Scripts"
