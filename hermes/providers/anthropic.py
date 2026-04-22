@@ -8,7 +8,7 @@ from typing import Any
 import httpx
 
 from hermes.agent.messages import Message, Role, ToolCall
-from hermes.providers.base import ProviderError, ProviderInfo
+from hermes.providers.base import ProviderError, ProviderInfo, raise_api_error
 
 
 class AnthropicProvider:
@@ -97,7 +97,7 @@ class AnthropicProvider:
             r = await client.post(
                 f"{self.api_base}/messages", json=payload, headers=self._headers()
             )
-            r.raise_for_status()
+            raise_api_error(r, "anthropic")
             data = r.json()
         text = ""
         calls: list[ToolCall] = []
@@ -121,7 +121,7 @@ class AnthropicProvider:
         async with httpx.AsyncClient(timeout=None) as client, client.stream(
             "POST", f"{self.api_base}/messages", json=payload, headers=self._headers()
         ) as r:
-            r.raise_for_status()
+            raise_api_error(r, "anthropic")
             async for line in r.aiter_lines():
                 if not line or not line.startswith("data:"):
                     continue
@@ -155,7 +155,7 @@ class AnthropicProvider:
         async with httpx.AsyncClient(timeout=None) as client, client.stream(
             "POST", f"{self.api_base}/messages", json=payload, headers=self._headers()
         ) as r:
-            r.raise_for_status()
+            raise_api_error(r, "anthropic")
             async for line in r.aiter_lines():
                 if not line or not line.startswith("data:"):
                     continue

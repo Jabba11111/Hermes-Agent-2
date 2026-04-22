@@ -12,6 +12,38 @@ class ProviderError(RuntimeError):
     pass
 
 
+def raise_api_error(response, provider: str) -> None:
+    """Turn an httpx Response into an informative ProviderError.
+
+    Stock `response.raise_for_status()` only gives ``'400 bad request' for url 'X'``;
+    the user never sees what the upstream API actually said. This helper captures
+    the response body (JSON error struct or plain text), strips it to <800 chars,
+    and raises a single readable ProviderError — including the provider name and
+    the HTTP status, so a GUI toast or log entry points straight at the fix.
+    """
+    if response.is_success:
+        return
+    body = response.text or ""
+    snippet = body.strip()
+    try:
+        data = response.json()
+        if isinstance(data, dict):
+            err = data.get("error") or data.get("message") or data
+            if isinstance(err, dict):
+                snippet = (
+                    err.get("message") or err.get("error") or err.get("detail") or str(err)
+                )
+            elif isinstance(err, str):
+                snippet = err
+    except Exception:  # pragma: no cover - body isn't JSON
+        pass
+    if len(snippet) > 800:
+        snippet = snippet[:800] + "…"
+    raise ProviderError(
+        f"{provider} API {response.status_code}: {snippet}"
+    )
+
+
 @dataclass
 class ProviderInfo:
     name: str

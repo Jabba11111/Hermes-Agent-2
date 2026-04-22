@@ -13,7 +13,7 @@ from typing import Any
 import httpx
 
 from hermes.agent.messages import Message, Role, ToolCall
-from hermes.providers.base import ProviderError, ProviderInfo
+from hermes.providers.base import ProviderError, ProviderInfo, raise_api_error
 
 
 class GeminiProvider:
@@ -92,7 +92,7 @@ class GeminiProvider:
     ) -> Message:
         async with httpx.AsyncClient(timeout=120.0) as client:
             r = await client.post(self._url("generateContent"), json=self._payload(messages, tools))
-            r.raise_for_status()
+            raise_api_error(r, "gemini")
             data = r.json()
         return _parse_gemini(data)
 
@@ -104,7 +104,7 @@ class GeminiProvider:
             self._url("streamGenerateContent") + "&alt=sse",
             json=self._payload(messages, tools),
         ) as r:
-            r.raise_for_status()
+            raise_api_error(r, "gemini")
             async for line in r.aiter_lines():
                 if not line or not line.startswith("data:"):
                     continue
@@ -120,28 +120,6 @@ class GeminiProvider:
                         if "text" in part:
                             yield part["text"]
 
-
-def _parse_gemini(data: dict) -> Message:
-    candidates = data.get("candidates", [])
-    if not candidates:
-        return Message(role=Role.assistant, content="")
-    parts = candidates[0].get("content", {}).get("parts", [])
-    text = ""
-    calls: list[ToolCall] = []
-    for p in parts:
-        if "text" in p:
-            text += p["text"]
-        elif "functionCall" in p:
-            fc = p["functionCall"]
-            calls.append(
-                ToolCall(
-                    id=f"gem-{len(calls)}",
-                    name=fc.get("name", ""),
-                    arguments=fc.get("args", {}),
-                )
-            )
-    return Message(role=Role.assistant, content=text, tool_calls=calls)
-
     async def stream_complete(
         self,
         messages: list[Message],
@@ -156,7 +134,7 @@ def _parse_gemini(data: dict) -> Message:
             self._url("streamGenerateContent") + "&alt=sse",
             json=self._payload(messages, tools),
         ) as r:
-            r.raise_for_status()
+            raise_api_error(r, "gemini")
             async for line in r.aiter_lines():
                 if not line or not line.startswith("data:"):
                     continue
@@ -186,3 +164,25 @@ def _parse_gemini(data: dict) -> Message:
             "kind": "final",
             "message": Message(role=Role.assistant, content=accumulated_text, tool_calls=calls),
         }
+
+
+def _parse_gemini(data: dict) -> Message:
+    candidates = data.get("candidates", [])
+    if not candidates:
+        return Message(role=Role.assistant, content="")
+    parts = candidates[0].get("content", {}).get("parts", [])
+    text = ""
+    calls: list[ToolCall] = []
+    for p in parts:
+        if "text" in p:
+            text += p["text"]
+        elif "functionCall" in p:
+            fc = p["functionCall"]
+            calls.append(
+                ToolCall(
+                    id=f"gem-{len(calls)}",
+                    name=fc.get("name", ""),
+                    arguments=fc.get("args", {}),
+                )
+            )
+    return Message(role=Role.assistant, content=text, tool_calls=calls)

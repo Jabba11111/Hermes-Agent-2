@@ -17,6 +17,7 @@ from hermes.providers.base import (
     messages_to_openai,
     openai_tool_schemas,
     parse_openai_response,
+    raise_api_error,
 )
 
 
@@ -72,7 +73,7 @@ class OpenAICompatible:
                 json=self._payload(messages, tools, stream=False),
                 headers=self._headers(),
             )
-            r.raise_for_status()
+            raise_api_error(r, self.provider_name)
             data = r.json()
         choices = data.get("choices") or []
         if not choices:
@@ -88,7 +89,7 @@ class OpenAICompatible:
             json=self._payload(messages, tools, stream=True),
             headers=self._headers(),
         ) as r:
-            r.raise_for_status()
+            raise_api_error(r, self.provider_name)
             async for line in r.aiter_lines():
                 if not line or not line.startswith("data:"):
                     continue
@@ -122,7 +123,7 @@ class OpenAICompatible:
             json=self._payload(messages, tools, stream=True),
             headers=self._headers(),
         ) as r:
-            r.raise_for_status()
+            raise_api_error(r, self.provider_name)
             async for line in r.aiter_lines():
                 if not line or not line.startswith("data:"):
                     continue
