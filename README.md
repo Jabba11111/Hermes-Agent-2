@@ -25,17 +25,25 @@ A Windows-native rebuild of the [NousResearch Hermes Agent](https://github.com/n
 ```powershell
 git clone -b claude/hermes-windows-rebuild-dnssu https://github.com/Jabba11111/hermes-agent
 cd hermes-agent
-./scripts/install.ps1                 # per-user venv under %LOCALAPPDATA%\Hermes, includes [gui] extras
+.\scripts\install.ps1                 # per-user venv under %LOCALAPPDATA%\Hermes, includes [gui] extras
 hermes gui                            # launches GUI in a native window
 ```
 
-The installer accepts a `-Extras` switch:
+> **Running from Git Bash / MSYS?** `.ps1` is PowerShell only — `./scripts/install.ps1` from Bash will fail with "syntax error near unexpected token `<#`". Use the bash shim or call PowerShell explicitly:
+>
+> ```bash
+> ./scripts/install.sh -Extras all                          # bash wrapper (recommended)
+> # or:
+> powershell -NoProfile -ExecutionPolicy Bypass -File ./scripts/install.ps1 -Extras all
+> ```
+
+The installer accepts an `-Extras` switch:
 
 ```powershell
-./scripts/install.ps1                 # default → installs hermes-agent[gui]
-./scripts/install.ps1 -Extras all     # everything optional (discord, slack, ssh, modal, mcp, ...)
-./scripts/install.ps1 -Extras none    # core only, no PyWebView
-./scripts/install.ps1 -Extras "gui,discord,slack"  # custom mix
+.\scripts\install.ps1                 # default → installs hermes-agent[gui]
+.\scripts\install.ps1 -Extras all     # everything optional (discord, slack, ssh, modal, mcp, ...)
+.\scripts\install.ps1 -Extras none    # core only, no PyWebView
+.\scripts\install.ps1 -Extras "gui,discord,slack"  # custom mix
 ```
 
 Manual / dev install (skip the PowerShell wrapper):
