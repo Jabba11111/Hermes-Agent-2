@@ -1,124 +1,36 @@
 <!doctype html>
 <html lang="en">
-  <head>
-    <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>Hermes Agent</title>
-    <link rel="stylesheet" href="/static/style.css" />
-  </head>
-  <body>
-    <aside id="sidebar">
-      <header>
-        <h1>Hermes <span class="caduceus">☤</span></h1>
-        <small id="version"></small>
-      </header>
-      <nav>
-        <button data-view="chat" class="active">Chat</button>
-        <button data-view="model">Model</button>
-        <button data-view="tools">Tools</button>
-        <button data-view="skills">Skills</button>
-        <button data-view="gateways">Gateways</button>
-        <button data-view="sandbox">Sandbox</button>
-        <button data-view="keys">Keys</button>
-        <button data-view="settings">Settings</button>
-      </nav>
-      <footer><small id="data-dir"></small></footer>
-    </aside>
+<head>
+<meta charset="utf-8"/>
+<meta name="viewport" content="width=device-width,initial-scale=1"/>
+<title>Hermes · Agent Control Centre</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"/>
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin/>
+<link href="https://fonts.googleapis.com/css2?family=Geist:wght@300;400;500;600;700&family=Geist+Mono:wght@400;500;600&display=swap" rel="stylesheet"/>
+<link rel="stylesheet" href="/static/styles.css"/>
+</head>
+<body>
+<div id="bg">
+  <canvas id="aurora"></canvas>
+  <div class="grain"></div>
+  <div class="vignette"></div>
+</div>
 
-    <main>
-      <section id="view-chat" class="view active">
-        <div id="transcript"></div>
-        <form id="chat-form">
-          <textarea id="chat-input" placeholder="Ask Hermes… (Shift+Enter for newline)" rows="2"></textarea>
-          <button type="submit">Send</button>
-        </form>
-      </section>
+<div id="root"></div>
 
-      <section id="view-model" class="view">
-        <h2>Model</h2>
-        <label>Provider
-          <select id="provider"></select>
-        </label>
-        <label>Model
-          <input id="model" type="text" />
-        </label>
-        <fieldset id="custom-fields">
-          <legend>Custom / self-hosted endpoint</legend>
-          <label>Base URL
-            <input id="custom-base-url" type="url" placeholder="http://localhost:8000/v1" />
-          </label>
-          <label>Model ID
-            <input id="custom-model" type="text" placeholder="my-model" />
-          </label>
-        </fieldset>
-        <button id="save-model">Save</button>
-      </section>
+<script src="https://unpkg.com/react@18.3.1/umd/react.development.js" crossorigin="anonymous"></script>
+<script src="https://unpkg.com/react-dom@18.3.1/umd/react-dom.development.js" crossorigin="anonymous"></script>
+<script src="https://unpkg.com/@babel/standalone@7.29.0/babel.min.js" crossorigin="anonymous"></script>
 
-      <section id="view-tools" class="view">
-        <h2>Tools</h2>
-        <ul id="tool-list"></ul>
-      </section>
-
-      <section id="view-skills" class="view">
-        <h2>Skills</h2>
-        <ul id="skill-list"></ul>
-      </section>
-
-      <section id="view-gateways" class="view">
-        <h2>Gateways</h2>
-        <ul id="gateway-list"></ul>
-        <p class="muted">Start a gateway from the CLI after configuring its tokens: <code>hermes gateway telegram</code>.</p>
-      </section>
-
-      <section id="view-sandbox" class="view">
-        <h2>Sandbox</h2>
-        <label>Backend
-          <select id="backend"></select>
-        </label>
-        <label>Template (CubeSandbox)
-          <input id="cube-template" type="text" placeholder="sandbox-code" />
-        </label>
-        <div class="row">
-          <button id="sandbox-start">Start</button>
-          <button id="sandbox-stop">Stop</button>
-        </div>
-        <pre id="sandbox-status"></pre>
-      </section>
-
-      <section id="view-keys" class="view">
-        <h2>API Keys (stored in Windows Credential Manager)</h2>
-        <div class="keygrid">
-          <label>Anthropic <input data-key="anthropic_api_key" type="password" /></label>
-          <label>OpenAI <input data-key="openai_api_key" type="password" /></label>
-          <label>OpenRouter <input data-key="openrouter_api_key" type="password" /></label>
-          <label>Gemini <input data-key="gemini_api_key" type="password" /></label>
-          <label>NVIDIA <input data-key="nvidia_api_key" type="password" /></label>
-          <label>HuggingFace <input data-key="huggingface_api_key" type="password" /></label>
-          <label>Custom <input data-key="custom_api_key" type="password" /></label>
-        </div>
-        <button id="save-keys">Save</button>
-      </section>
-
-      <section id="view-settings" class="view">
-        <h2>Settings</h2>
-        <label>Shell
-          <select id="shell">
-            <option>pwsh</option>
-            <option>powershell</option>
-            <option>cmd</option>
-          </select>
-        </label>
-        <label>Approval mode
-          <select id="approval">
-            <option>ask</option>
-            <option>auto</option>
-            <option>never</option>
-          </select>
-        </label>
-        <button id="save-settings">Save</button>
-      </section>
-    </main>
-
-    <script src="/static/app.js"></script>
-  </body>
+<script src="/static/aurora.js"></script>
+<script type="text/babel" src="/static/components/panels.jsx"></script>
+<script type="text/babel" src="/static/components/agent_loop.jsx"></script>
+<script type="text/babel" src="/static/components/providers.jsx"></script>
+<script type="text/babel" src="/static/components/sidebar.jsx"></script>
+<script type="text/babel" src="/static/components/topbar.jsx"></script>
+<script type="text/babel" src="/static/components/modals.jsx"></script>
+<script type="text/babel" src="/static/components/tweaks.jsx"></script>
+<script type="text/babel" src="/static/api.js" data-type="module"></script>
+<script type="text/babel" src="/static/app.jsx"></script>
+</body>
 </html>
