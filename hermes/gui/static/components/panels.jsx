@@ -135,17 +135,28 @@ const GatewayPanel = ({ gateways, onToggle }) => (
 );
 
 // -------- Subagents --------
-const SubagentsPanel = ({ agents, onSpawn }) => (
+const SubagentsPanel = ({ agents, onSpawn, onSpawnChild, onClear }) => (
   <Card title="Subagents" tag="SPAWN-TREE" live
-    actions={<button className="btn btn-sm" onClick={onSpawn}><Icon name="plus" size={12} />Spawn</button>}>
+    actions={<>
+      {onClear && <button className="btn btn-sm ghost" onClick={onClear} title="Drop completed">Clear done</button>}
+      <button className="btn btn-sm" onClick={() => onSpawn(null)}><Icon name="plus" size={12} />Spawn</button>
+    </>}>
     <div className="tree">
       {agents.length === 0 && <div className="mini mono" style={{ padding: 12 }}>No subagents spawned yet.</div>}
       {agents.map((a, i) => (
-        <div key={i} className={`tree-node ${a.root ? 'root' : ''} ${a.running ? 'running' : ''}`}
-          style={{ marginLeft: (a.depth || 0) * 18 }}>
-          <span className="status-dot" style={{ background: a.running ? 'var(--accent)' : a.done ? 'var(--ok)' : 'var(--ink-3)' }}></span>
-          <span className="agent-name"> {a.name}</span>
-          <span className="agent-task">— {a.task}</span>
+        <div key={a.id || i} className={`tree-node ${a.root ? 'root' : ''} ${a.running ? 'running' : ''}`}
+          style={{ marginLeft: (a.depth || 0) * 18, display: 'grid',
+            gridTemplateColumns: '1fr auto', alignItems: 'center', gap: 8 }}>
+          <div>
+            <span className="status-dot" style={{ background: a.running ? 'var(--accent)' : a.done ? 'var(--ok)' : 'var(--ink-3)' }}></span>
+            <span className="agent-name"> {a.name}</span>
+            <span className="agent-task">— {a.task}</span>
+          </div>
+          {onSpawnChild && a.running && (
+            <button className="ibtn" title="Spawn child of this subagent" onClick={() => onSpawnChild(a.id)}>
+              <Icon name="plus" size={12} />
+            </button>
+          )}
         </div>
       ))}
     </div>

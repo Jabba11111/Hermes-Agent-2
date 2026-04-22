@@ -44,7 +44,8 @@
 
     // subagents
     subagents:     () => jsonFetch("/api/subagents"),
-    spawnSubagent: (prompt, name) => jsonFetch("/api/subagents/spawn", { method: "POST", body: { prompt, name } }),
+    spawnSubagent: (prompt, name, parent_id) => jsonFetch("/api/subagents/spawn", { method: "POST", body: { prompt, name, parent_id } }),
+    clearSubagents:() => jsonFetch("/api/subagents/clear", { method: "POST" }),
 
     // sandbox
     sandboxStart:  (backend, template) => jsonFetch("/api/sandbox/start", { method: "POST", body: { backend, template } }),

@@ -157,7 +157,14 @@ function App() {
         if (ev.node) setActiveNode(ev.node);
         if (ev.kind === 'approve') setDemoState('approval');
         if (ev.kind === 'error') setDemoState('error');
-        setTrace((p) => [...p, { t: formatTime(), kind: ev.kind, text: ev.text }]);
+        // Accumulate consecutive token deltas into a single trace line for the typewriter effect.
+        setTrace((prev) => {
+          if (ev.kind === 'token' && prev.length && prev[prev.length - 1].kind === 'token') {
+            const last = prev[prev.length - 1];
+            return [...prev.slice(0, -1), { ...last, text: last.text + ev.text }];
+          }
+          return [...prev, { t: formatTime(), kind: ev.kind, text: ev.text }];
+        });
       }
     } catch (e) {
       setTrace((p) => [...p, { t: formatTime(), kind: 'error', text: String(e) }]);
@@ -283,10 +290,15 @@ function App() {
     const id = setInterval(() => refreshSubs().catch(() => {}), 2000);
     return () => clearInterval(id);
   }, []);
-  const spawnSub = async () => {
-    const p = prompt2('Subagent prompt:');
+  const spawnSub = async (parentId) => {
+    const p = prompt2(parentId ? `Spawn child of ${parentId.slice(0, 8)} — prompt:` : 'Subagent prompt:');
     if (!p) return;
-    await API.spawnSubagent(p, null);
+    try { await API.spawnSubagent(p, null, parentId || null); }
+    catch (e) { alert(e.message); }
+    await refreshSubs();
+  };
+  const clearSubs = async () => {
+    await API.clearSubagents();
     await refreshSubs();
   };
 
@@ -368,7 +380,7 @@ function App() {
                   temp={temp} setTemp={setTemp} maxTok={maxTok} setMaxTok={setMaxTok}
                   stream={stream} setStream={setStream}
                   hasKey={hasKey} />
-                <SubagentsPanel agents={subagents} onSpawn={spawnSub} />
+                <SubagentsPanel agents={subagents} onSpawn={spawnSub} onSpawnChild={spawnSub} onClear={clearSubs} />
               </div>
               <div className="two-col">
                 <MCPPanel clients={mcp} onToggle={toggleMcp} onAdd={addMcp} />
@@ -396,7 +408,7 @@ function App() {
           {view === 'mcp' && (
             <>
               <MCPPanel clients={mcp} onToggle={toggleMcp} onAdd={addMcp} />
-              <SubagentsPanel agents={subagents} onSpawn={spawnSub} />
+              <SubagentsPanel agents={subagents} onSpawn={spawnSub} onSpawnChild={spawnSub} onClear={clearSubs} />
             </>
           )}
 
@@ -404,7 +416,7 @@ function App() {
 
           {view === 'subagents' && (
             <>
-              <SubagentsPanel agents={subagents} onSpawn={spawnSub} />
+              <SubagentsPanel agents={subagents} onSpawn={spawnSub} onSpawnChild={spawnSub} onClear={clearSubs} />
               <AgentLoopPanel state={demoState} trace={trace} onStart={runAgent} onStop={stopAgent}
                 prompt={prompt} setPrompt={setPrompt} activeNode={activeNode}
                 providerLabel={provider && model ? `${provider}/${model}` : provider} />
@@ -433,7 +445,7 @@ function App() {
           {view === 'learning' && (
             <>
               <LearningPanel metrics={null} />
-              <SubagentsPanel agents={subagents} onSpawn={spawnSub} />
+              <SubagentsPanel agents={subagents} onSpawn={spawnSub} onSpawnChild={spawnSub} onClear={clearSubs} />
             </>
           )}
         </div>

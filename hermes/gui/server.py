@@ -51,8 +51,6 @@ import asyncio
 import json
 import os
 import shutil
-import time
-import uuid
 from collections import deque
 from typing import Any
 
@@ -124,6 +122,7 @@ class MCPClientIn(BaseModel):
 class SubagentIn(BaseModel):
     prompt: str
     name: str | None = None
+    parent_id: str | None = None
 
 
 class SearchIn(BaseModel):
@@ -400,33 +399,30 @@ def create_app() -> FastAPI:
     # ---- Subagents ----
     @app.get("/api/subagents")
     async def subagents_list() -> dict[str, list[dict]]:
-        # Refresh running flags
-        for s in _state["subagents"]:
-            handle = s.get("_handle")
-            if handle and not handle.process.is_alive():
-                s["running"] = False
-                s["done"] = True
-        return {"agents": [
-            {k: v for k, v in s.items() if not k.startswith("_")}
-            for s in _state["subagents"]
-        ]}
+        from hermes.subagent.spawn import serialised
+        return {"agents": serialised()}
 
     @app.post("/api/subagents/spawn")
     async def subagents_spawn(body: SubagentIn) -> dict[str, Any]:
         from hermes.subagent import spawn
-        handle = spawn(body.prompt)
-        rec = {
-            "id": str(uuid.uuid4()),
-            "name": body.name or f"sub-{len(_state['subagents']) + 1}",
-            "task": body.prompt[:80],
-            "started_at": time.time(),
-            "running": True,
-            "done": False,
-            "depth": 1,
-            "_handle": handle,
+        from hermes.subagent.spawn import _REGISTRY
+        if body.parent_id and body.parent_id not in _REGISTRY:
+            raise HTTPException(404, "unknown parent_id")
+        handle = spawn(body.prompt, name=body.name, parent_id=body.parent_id)
+        return {
+            "id": handle.id,
+            "parent_id": handle.parent_id,
+            "name": handle.name,
+            "task": handle.task,
+            "depth": handle.depth,
+            "started_at": handle.started_at,
+            "running": handle.running,
         }
-        _state["subagents"].append(rec)
-        return {k: v for k, v in rec.items() if not k.startswith("_")}
+
+    @app.post("/api/subagents/clear")
+    async def subagents_clear() -> dict[str, int]:
+        from hermes.subagent.spawn import clear_finished
+        return {"removed": clear_finished()}
 
     # ---- Sandbox / backends ----
     @app.post("/api/sandbox/start")

@@ -54,7 +54,7 @@ class Provider(Protocol):
 
 
 async def fallback_stream_complete(
-    provider: "Provider",
+    provider: Provider,
     messages: list[Message],
     tools: list[dict] | None,
     *,
