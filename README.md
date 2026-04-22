@@ -29,12 +29,24 @@ cd hermes-agent
 hermes gui                            # launches GUI in a native window
 ```
 
-> **Running from Git Bash / MSYS?** `.ps1` is PowerShell only — `./scripts/install.ps1` from Bash will fail with "syntax error near unexpected token `<#`". Use the bash shim or call PowerShell explicitly:
+> **PowerShell refuses with "running scripts is disabled on this system"?** That's the default `Restricted` ExecutionPolicy on consumer Windows — it blocks unsigned `.ps1` files. Pick one:
+>
+> ```powershell
+> # Easiest — use the .cmd wrapper (always works, never touches global policy):
+> .\scripts\install.cmd -Extras all
+>
+> # Or bypass once, just for this invocation:
+> powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\install.ps1 -Extras all
+>
+> # Or relax the policy for your user account once (no admin needed):
+> Set-ExecutionPolicy -Scope CurrentUser -ExecutionPolicy RemoteSigned
+> .\scripts\install.ps1 -Extras all
+> ```
+>
+> **Running from Git Bash / MSYS?** `.ps1` is PowerShell only — `./scripts/install.ps1` from Bash fails with `syntax error near unexpected token '<#'`. Use the bash shim:
 >
 > ```bash
-> ./scripts/install.sh -Extras all                          # bash wrapper (recommended)
-> # or:
-> powershell -NoProfile -ExecutionPolicy Bypass -File ./scripts/install.ps1 -Extras all
+> ./scripts/install.sh -Extras all
 > ```
 
 The installer accepts an `-Extras` switch:
