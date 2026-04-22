@@ -95,15 +95,31 @@ class Agent:
 
         for step_no in range(self.max_steps):
             yield {"kind": "thought", "text": f"step {step_no + 1}", "node": "think"}
+            tool_schemas = tool_registry.schemas()
+            msg: Message | None = None
             try:
-                msg = await self.step(history)
+                # Prefer real streaming; fall back to chunked complete() for the
+                # typewriter UX when an adapter doesn't override stream_complete.
+                stream_fn = getattr(self.provider, "stream_complete", None)
+                if stream_fn is None:
+                    from hermes.providers.base import fallback_stream_complete
+
+                    iterator = fallback_stream_complete(self.provider, history, tool_schemas)
+                else:
+                    iterator = stream_fn(history, tool_schemas)
+                async for ev in iterator:
+                    kind = ev.get("kind")
+                    if kind == "delta":
+                        yield {"kind": "token", "text": ev["text"], "node": "llm"}
+                    elif kind == "final":
+                        msg = ev["message"]
             except Exception as e:
                 yield {"kind": "error", "text": f"{type(e).__name__}: {e}", "node": "llm"}
                 return
+            if msg is None:
+                yield {"kind": "error", "text": "provider yielded no final message", "node": "llm"}
+                return
             history.append(msg)
-
-            if msg.content:
-                yield {"kind": "token", "text": msg.content, "node": "llm"}
 
             if not msg.tool_calls:
                 yield {"kind": "result", "text": "✓ final answer", "node": "obs"}

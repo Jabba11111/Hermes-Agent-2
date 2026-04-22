@@ -30,3 +30,11 @@ class FakeProvider:
         msg = await self.complete(messages, tools)
         for word in (msg.content or "").split():
             yield word + " "
+
+    async def stream_complete(
+        self, messages: list[Message], tools: list[dict] | None = None
+    ) -> AsyncIterator[dict]:
+        msg = await self.complete(messages, tools)
+        for word in (msg.content or "").split():
+            yield {"kind": "delta", "text": word + " "}
+        yield {"kind": "final", "message": msg}

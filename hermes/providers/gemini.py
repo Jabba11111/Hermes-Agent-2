@@ -141,3 +141,48 @@ def _parse_gemini(data: dict) -> Message:
                 )
             )
     return Message(role=Role.assistant, content=text, tool_calls=calls)
+
+    async def stream_complete(
+        self,
+        messages: list[Message],
+        tools: list[dict] | None = None,
+    ) -> AsyncIterator[dict]:
+        """Streamed turn for Gemini. Accumulates text + functionCalls across SSE chunks."""
+        accumulated_text = ""
+        calls: list[ToolCall] = []
+
+        async with httpx.AsyncClient(timeout=None) as client, client.stream(
+            "POST",
+            self._url("streamGenerateContent") + "&alt=sse",
+            json=self._payload(messages, tools),
+        ) as r:
+            r.raise_for_status()
+            async for line in r.aiter_lines():
+                if not line or not line.startswith("data:"):
+                    continue
+                payload = line[5:].strip()
+                if not payload:
+                    continue
+                try:
+                    evt = json.loads(payload)
+                except json.JSONDecodeError:
+                    continue
+                for cand in evt.get("candidates", []):
+                    for part in cand.get("content", {}).get("parts", []):
+                        if "text" in part:
+                            accumulated_text += part["text"]
+                            yield {"kind": "delta", "text": part["text"]}
+                        elif "functionCall" in part:
+                            fc = part["functionCall"]
+                            calls.append(
+                                ToolCall(
+                                    id=f"gem-{len(calls)}",
+                                    name=fc.get("name", ""),
+                                    arguments=fc.get("args", {}),
+                                )
+                            )
+
+        yield {
+            "kind": "final",
+            "message": Message(role=Role.assistant, content=accumulated_text, tool_calls=calls),
+        }

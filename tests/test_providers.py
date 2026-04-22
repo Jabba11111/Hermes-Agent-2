@@ -66,3 +66,22 @@ def test_openai_response_parse_populates_tool_calls():
     }
     msg = parse_openai_response(choice)
     assert msg.tool_calls[0].name == "clock"
+
+
+def test_fake_stream_complete_yields_deltas_and_final():
+    p = load("fake")
+
+    async def collect():
+        deltas, final = [], None
+        async for ev in p.stream_complete(
+            [Message(role=Role.user, content="hello world test")], tools=None
+        ):
+            if ev["kind"] == "delta":
+                deltas.append(ev["text"])
+            elif ev["kind"] == "final":
+                final = ev["message"]
+        return deltas, final
+
+    deltas, final = asyncio.run(collect())
+    assert deltas, "expected at least one delta event"
+    assert final is not None and "hello" in final.content

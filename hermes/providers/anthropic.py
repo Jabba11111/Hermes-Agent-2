@@ -138,3 +138,68 @@ class AnthropicProvider:
                     delta = evt.get("delta", {})
                     if delta.get("type") == "text_delta":
                         yield delta.get("text", "")
+
+    async def stream_complete(
+        self,
+        messages: list[Message],
+        tools: list[dict] | None = None,
+    ) -> AsyncIterator[dict]:
+        """Streamed turn for Anthropic. Parses content_block events for text + tool_use."""
+        import json as _json
+
+        payload = self._build_payload(messages, tools, stream=True)
+        accumulated_text = ""
+        # block_index → {type, name?, id?, partial_json?}
+        blocks: dict[int, dict] = {}
+
+        async with httpx.AsyncClient(timeout=None) as client, client.stream(
+            "POST", f"{self.api_base}/messages", json=payload, headers=self._headers()
+        ) as r:
+            r.raise_for_status()
+            async for line in r.aiter_lines():
+                if not line or not line.startswith("data:"):
+                    continue
+                data = line[5:].strip()
+                if not data or data == "[DONE]":
+                    continue
+                try:
+                    evt = _json.loads(data)
+                except _json.JSONDecodeError:
+                    continue
+                etype = evt.get("type")
+                idx = evt.get("index")
+
+                if etype == "content_block_start":
+                    block = evt.get("content_block") or {}
+                    blocks[idx] = {
+                        "type": block.get("type"),
+                        "name": block.get("name"),
+                        "id": block.get("id"),
+                        "partial_json": "",
+                    }
+                elif etype == "content_block_delta":
+                    delta = evt.get("delta") or {}
+                    if delta.get("type") == "text_delta":
+                        chunk = delta.get("text", "")
+                        accumulated_text += chunk
+                        yield {"kind": "delta", "text": chunk}
+                    elif delta.get("type") == "input_json_delta":
+                        slot = blocks.get(idx)
+                        if slot is not None:
+                            slot["partial_json"] += delta.get("partial_json", "")
+
+        calls = []
+        for idx in sorted(blocks):
+            slot = blocks[idx]
+            if slot["type"] != "tool_use":
+                continue
+            try:
+                args = _json.loads(slot["partial_json"]) if slot["partial_json"] else {}
+            except _json.JSONDecodeError:
+                args = {"_raw": slot["partial_json"]}
+            calls.append(ToolCall(id=slot["id"] or f"an-{idx}", name=slot["name"] or "", arguments=args))
+
+        yield {
+            "kind": "final",
+            "message": Message(role=Role.assistant, content=accumulated_text, tool_calls=calls),
+        }
