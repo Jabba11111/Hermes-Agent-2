@@ -1,6 +1,7 @@
 """Central configuration. Windows-first: all paths resolve under %LOCALAPPDATA%\\Hermes."""
 from __future__ import annotations
 
+import logging
 import os
 import sys
 from functools import lru_cache
@@ -8,10 +9,11 @@ from pathlib import Path
 from typing import Literal
 
 from platformdirs import PlatformDirs
-from pydantic import Field
+from pydantic import Field, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 _DIRS = PlatformDirs(appname="Hermes", appauthor="NousResearch", roaming=False)
+_log = logging.getLogger("hermes.config")
 
 
 def hermes_home() -> Path:
@@ -19,6 +21,14 @@ def hermes_home() -> Path:
     root = Path(os.environ.get("HERMES_HOME", _DIRS.user_data_dir))
     root.mkdir(parents=True, exist_ok=True)
     return root
+
+
+# Curated list — used as a soft "did you mean?" hint only. The actual source of
+# truth is hermes/providers/__init__.py::_BUILTIN, queried at validation time.
+_KNOWN_PROVIDERS_HINT = (
+    "anthropic", "openai", "openrouter", "gemini",
+    "nvidia_nim", "huggingface", "custom", "fake",
+)
 
 
 class Settings(BaseSettings):
@@ -29,18 +39,11 @@ class Settings(BaseSettings):
         extra="ignore",
     )
 
-    # NOTE: this literal must stay in sync with hermes/providers/__init__.py::_BUILTIN.
-    # The tests/test_settings.py suite enforces the invariant.
-    model_provider: Literal[
-        "anthropic",
-        "openai",
-        "openrouter",
-        "gemini",
-        "nvidia_nim",
-        "huggingface",
-        "custom",
-        "fake",
-    ] = "fake"
+    # `model_provider` is intentionally a free-form string — it's validated softly
+    # against the live provider registry so adding a provider in
+    # hermes/providers/__init__.py::_BUILTIN never requires touching this file again.
+    # Unknown values fall back to "fake" with a logged warning instead of raising.
+    model_provider: str = "fake"
     model_name: str = "claude-opus-4-7"
     anthropic_api_key: str | None = None
     openai_api_key: str | None = None
@@ -58,6 +61,27 @@ class Settings(BaseSettings):
     )
     approval_mode: Literal["ask", "auto", "never"] = "ask"
     log_level: Literal["DEBUG", "INFO", "WARNING", "ERROR"] = "INFO"
+
+    @field_validator("model_provider", mode="before")
+    @classmethod
+    def _coerce_provider(cls, v: object) -> str:
+        if not isinstance(v, str) or not v.strip():
+            return "fake"
+        name = v.strip()
+        try:
+            from hermes.providers import available  # local import to avoid cycle
+            allowed = set(available())
+        except Exception:
+            allowed = set(_KNOWN_PROVIDERS_HINT)
+        if name in allowed:
+            return name
+        _log.warning(
+            "unknown HERMES_MODEL_PROVIDER=%r; falling back to 'fake'. "
+            "Known providers: %s",
+            name,
+            ", ".join(sorted(allowed)),
+        )
+        return "fake"
 
     def data_dir(self) -> Path:
         return hermes_home()

@@ -1,33 +1,39 @@
 """Guards that the Settings model stays consistent with the rest of the package."""
 from __future__ import annotations
 
-import typing
+import logging
 
 from hermes.config.settings import Settings
 from hermes.providers import available as providers_available
 
 
-def _allowed_providers() -> set[str]:
-    field = Settings.model_fields["model_provider"]
-    return set(typing.get_args(field.annotation))
-
-
-def test_settings_provider_literal_matches_registry():
-    """Every provider registered in hermes.providers._BUILTIN must be valid in Settings."""
-    assert _allowed_providers() == set(providers_available()), (
-        "Settings.model_provider Literal drifted from hermes.providers._BUILTIN. "
-        "Add the new provider name to the Literal in hermes/config/settings.py."
-    )
-
-
 def test_settings_accepts_each_registered_provider(monkeypatch):
-    """`HERMES_MODEL_PROVIDER=<name>` must always parse cleanly for any registered provider."""
+    """Every provider registered in hermes.providers._BUILTIN must parse cleanly."""
     for name in providers_available():
         monkeypatch.setenv("HERMES_MODEL_PROVIDER", name)
         from hermes.config import settings as mod
         mod.get_settings.cache_clear()
         s = Settings()
-        assert s.model_provider == name
+        assert s.model_provider == name, f"provider {name!r} round-trip failed"
+
+
+def test_settings_falls_back_on_unknown_provider(monkeypatch, caplog):
+    """An unknown provider name must not crash; it should fall back to fake with a warning."""
+    monkeypatch.setenv("HERMES_MODEL_PROVIDER", "definitely-not-a-real-provider")
+    from hermes.config import settings as mod
+    mod.get_settings.cache_clear()
+    with caplog.at_level(logging.WARNING, logger="hermes.config"):
+        s = Settings()
+    assert s.model_provider == "fake"
+    assert any("unknown HERMES_MODEL_PROVIDER" in r.message for r in caplog.records)
+
+
+def test_settings_falls_back_on_empty_provider(monkeypatch):
+    """An empty/whitespace-only provider env var must fall back, not error."""
+    monkeypatch.setenv("HERMES_MODEL_PROVIDER", "   ")
+    from hermes.config import settings as mod
+    mod.get_settings.cache_clear()
+    assert Settings().model_provider == "fake"
 
 
 def test_custom_provider_fields_are_optional():
