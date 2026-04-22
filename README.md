@@ -22,32 +22,33 @@ A Windows-native rebuild of the [NousResearch Hermes Agent](https://github.com/n
 
 > **Hermes is not on PyPI** (yet). Always install from a local clone — `pip install hermes-agent` will fail with "no matching distribution".
 
-```powershell
+### Easiest: double-click `start.bat`
+
+```
 git clone -b claude/hermes-windows-rebuild-dnssu https://github.com/Jabba11111/hermes-agent
 cd hermes-agent
-.\scripts\install.ps1                 # per-user venv under %LOCALAPPDATA%\Hermes, includes [gui] extras
-hermes gui                            # launches GUI in a native window
+start.bat                    # installs hermes+[gui] on first run, then launches `hermes gui`
 ```
 
-> **PowerShell refuses with "running scripts is disabled on this system"?** That's the default `Restricted` ExecutionPolicy on consumer Windows — it blocks unsigned `.ps1` files. Pick one:
+`start.bat` takes care of everything — it bypasses PowerShell's ExecutionPolicy, detects an already-installed venv, and skips reinstallation on subsequent runs. Flags:
+
+```
+start.bat /extras all        # pass extras through to the installer (default: gui)
+start.bat /skip-install      # just launch, no install
+start.bat /reinstall         # force reinstall even if already present
+```
+
+### Manual: call the installer directly
+
+```powershell
+.\scripts\install.cmd -Extras all       # .cmd wrapper — ignores ExecutionPolicy
+.\scripts\install.ps1 -Extras all       # direct — needs RemoteSigned or Bypass
+hermes gui
+```
+
+> **PowerShell refuses with "running scripts is disabled on this system"?** Default `Restricted` ExecutionPolicy on consumer Windows blocks unsigned `.ps1`. Use `install.cmd` (which bypasses per-invocation) or relax the policy for your user once: `Set-ExecutionPolicy -Scope CurrentUser -ExecutionPolicy RemoteSigned`.
 >
-> ```powershell
-> # Easiest — use the .cmd wrapper (always works, never touches global policy):
-> .\scripts\install.cmd -Extras all
->
-> # Or bypass once, just for this invocation:
-> powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\install.ps1 -Extras all
->
-> # Or relax the policy for your user account once (no admin needed):
-> Set-ExecutionPolicy -Scope CurrentUser -ExecutionPolicy RemoteSigned
-> .\scripts\install.ps1 -Extras all
-> ```
->
-> **Running from Git Bash / MSYS?** `.ps1` is PowerShell only — `./scripts/install.ps1` from Bash fails with `syntax error near unexpected token '<#'`. Use the bash shim:
->
-> ```bash
-> ./scripts/install.sh -Extras all
-> ```
+> **Running from Git Bash / MSYS?** Use the bash shim: `./scripts/install.sh -Extras all`.
 
 The installer accepts an `-Extras` switch:
 

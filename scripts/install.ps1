@@ -75,7 +75,9 @@ $python = Join-Path $venv "Scripts\python.exe"
 $repoRoot = Split-Path -Parent $PSScriptRoot
 
 # Build the editable install spec, optionally with extras.
-$normalizedExtras = ($Extras ?? "").Trim().ToLowerInvariant()
+# NB: no ??/ternary operators — must stay compatible with Windows PowerShell 5.1.
+if ($null -eq $Extras) { $Extras = "" }
+$normalizedExtras = $Extras.Trim().ToLower()
 if ($normalizedExtras -and $normalizedExtras -ne "none") {
     $spec = "$repoRoot[$normalizedExtras]"
     Write-Host "Installing hermes-agent[$normalizedExtras] (editable) from $repoRoot"
